@@ -34,7 +34,9 @@ graph.on(ev => { if (ev === "running" || ev === "queued") $("runstate").classLis
 // start: ?a&b → compare those images; else the last graph; else the compare template
 const q = new URLSearchParams(location.search);
 let start = null;
-if (q.get("a") && q.get("b")) start = template("compare", { a: q.get("a"), b: q.get("b") });
+const named = TEMPLATES.some(([k]) => k === q.get("t")) ? q.get("t") : null;      // ?t=classic opens that template
+if (q.get("a") && q.get("b")) start = template(named ?? "compare", { a: q.get("a"), b: q.get("b") });
+else if (named) start = template(named);
 else try { start = JSON.parse(localStorage.getItem(KEY)); } catch {}
 try { graph.load(start ?? template("compare")); } catch { graph.load(template("compare")); }
 requestAnimationFrame(() => canvas.fit());
