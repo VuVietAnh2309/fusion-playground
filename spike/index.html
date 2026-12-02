@@ -1,0 +1,7 @@
+<!doctype html>
+<meta charset="utf-8"><title>Pyodide spike</title>
+<pre id="log">loading…</pre>
+<script>
+const w = new Worker("worker.js" + location.search);
+w.onmessage = e => { document.getElementById("log").textContent = JSON.stringify(e.data, null, 1); document.body.dataset.done = "1"; };
+</script>

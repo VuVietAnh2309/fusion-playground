@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Fusion Playground</title>
+<meta name="description" content="Build image-fusion pipelines from blocks in your browser and score them with fusion-metrics.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236ea8fe' stroke-width='2'><rect x='3.5' y='3.5' width='11' height='11' rx='2'/><rect x='9.5' y='9.5' width='11' height='11' rx='2'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0e0e10; --grid: #2a2a2e; --surface: #1d1d20; --surface-2: #252528; --surface-3: #2e2e32;
+    --line: #2b2b2f; --line-2: #3c3c41; --ink: #f1f1f2; --ink-2: #c3c3c7; --mute: #8b8b92;
+    --node: #2a2a2d; --node-edge: #a9a9ae; --handle: #9d9da3;
+    --accent: #ff6d5a; --accent-ink: #fff; --ok: #35c46a; --warn: #f0a63a; --err: #ff5c5c;
+    --wire: #6e6e74; --wire-hi: #c9c9ce; --img: #6ea8fe; --scores: #c4a5fb;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+    --shadow: 0 8px 24px rgba(0,0,0,.45);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--ink); font: 13px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column; overflow: hidden; -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); }
+  button, select, input { font: inherit; color: inherit; }
+  svg { display: block; }
+  .muted { color: var(--mute); }
+
+  /* top bar */
+  header { height: 48px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: var(--surface); border-bottom: 1px solid var(--line); z-index: 5; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; letter-spacing: -.01em; }
+  .brand svg { width: 18px; height: 18px; color: var(--img); }
+  .crumb { color: var(--mute); display: flex; align-items: center; gap: 8px; } .crumb::before { content: "/"; color: var(--line-2); }
+  .spacer { flex: 1; }
+  .sel, .btn { height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line-2); background: var(--surface-2); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .sel { padding-right: 28px; appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--mute) 50%), linear-gradient(135deg, var(--mute) 50%, transparent 50%);
+    background-position: calc(100% - 14px) 13px, calc(100% - 10px) 13px; background-size: 4px 4px; background-repeat: no-repeat; }
+  .btn:hover, .sel:hover { border-color: var(--wire-hi); }
+  .btn svg { width: 15px; height: 15px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 500; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .status { display: inline-flex; align-items: center; gap: 7px; color: var(--mute); font-size: 12px; padding: 0 6px; }
+  .status .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+  .status.ok .dot { background: var(--ok); }
+
+  /* canvas */
+  #viewport { position: relative; flex: 1; overflow: hidden; cursor: default; touch-action: none;
+    background-color: var(--bg); background-image: radial-gradient(var(--grid) 1.2px, transparent 1.2px); }
+  #viewport.panning { cursor: grabbing; }
+  #world { position: absolute; left: 0; top: 0; width: 1px; height: 1px; transform-origin: 0 0; }
+  #wires { position: absolute; left: -10000px; top: -10000px; width: 20000px; height: 20000px; overflow: visible; }
+  .wire .line { fill: none; stroke: var(--wire); stroke-width: 2; }
+  .wire .hit { fill: none; stroke: transparent; stroke-width: 14; }
+  .wire.hover .line { stroke: var(--wire-hi); stroke-width: 2.5; }
+  .info { font: 500 10px var(--mono); fill: var(--ink-2); text-anchor: middle; pointer-events: none; opacity: 0; } .info.on { opacity: 1; }
+  .del { opacity: 0; cursor: pointer; } .del.on { opacity: 1; }
+  .del circle { fill: var(--surface-3); stroke: var(--line-2); } .del path { stroke: var(--ink-2); stroke-width: 1.4; }
+  .del:hover circle { stroke: var(--err); } .del:hover path { stroke: var(--err); }
+  .ghost { fill: none; stroke: var(--wire-hi); stroke-width: 1.5; stroke-dasharray: 4 4; }
+
+  .node { position: absolute; left: 0; top: 0; width: 120px; height: 120px; }
+  .box { position: absolute; inset: 0; border-radius: 10px; background: var(--node); border: 2px solid var(--node-edge); cursor: pointer;
+    transition: border-color .12s, box-shadow .12s; }
+  .node:hover .box { border-color: #d4d4d8; }
+  .node.sel .box { border-color: #e4e4e7; box-shadow: 0 0 0 5px rgba(160,160,170,.28); }
+  .node.over .box { border-color: var(--ok); border-style: dashed; }
+  .node[data-status=error] .box { border-color: var(--err); }
+  .face { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 8px; overflow: hidden; }
+  .face > svg { width: 52px; height: 52px; }
+  .face.img { inset: 7px; border-radius: 5px; background: #000; }
+  .face.img canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .face .badge { position: absolute; left: 4px; top: 4px; width: 22px; height: 22px; padding: 3px; border-radius: 5px; background: rgba(20,20,22,.85); }
+  .face .badge svg { width: 100%; height: 100%; }
+  .node[data-status=running] .face, .node[data-status=dirty] .face { opacity: .45; }
+  .node[data-status=idle] .face { opacity: .55; }
+  .mark { position: absolute; right: 6px; bottom: 5px; width: 16px; height: 16px; z-index: 2; }
+  .mark svg { width: 100%; height: 100%; }
+  .node[data-status=ok] .mark { color: var(--ok); } .node[data-status=error] .mark { color: var(--err); }
+  .node[data-status=running] .mark, .node[data-status=dirty] .mark { border: 2px solid var(--warn); border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .label { position: absolute; top: 128px; left: -70px; right: -70px; text-align: center; line-height: 1.3; pointer-events: none; }
+  .label b, .label small { display: table; margin: 0 auto; padding: 0 4px; border-radius: 3px; background: var(--bg); max-width: 100%; }   /* masks wires passing under */
+  .label b { font-size: 14px; font-weight: 600; color: var(--ink); }
+  .label small { font-size: 12px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .port { position: absolute; width: 0; height: 0; z-index: 3; }
+  .port.in { left: 0; } .port.out { left: 120px; }
+  .port.in b { position: absolute; left: -5px; top: -10px; width: 8px; height: 20px; border-radius: 2px; background: var(--handle); cursor: crosshair; }
+  .port.in b:hover { background: #e4e4e7; }
+  .port.in em { position: absolute; left: 9px; top: -8px; font: 500 10px var(--mono); font-style: normal; color: var(--mute); pointer-events: none; opacity: 0; transition: opacity .12s; }
+  .node:hover .port.in em, #world.wiring .port.in em { opacity: 1; }
+  .port.out i { position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%; background: var(--handle); cursor: crosshair; }
+  .port.out i:hover { background: #e4e4e7; }
+  .port.out .stub { display: none; position: absolute; left: 8px; top: -1px; width: 42px; height: 2px; background: var(--wire); }
+  .port.out.free .stub { display: block; }
+  .plus { position: absolute; left: 40px; top: -12px; width: 24px; height: 24px; border-radius: 4px; border: 2px solid var(--wire); background: var(--bg);
+    color: var(--ink-2); cursor: pointer; display: grid; place-items: center; padding: 0; }
+  .plus svg { width: 14px; height: 14px; } .plus:hover { color: var(--ink); border-color: var(--wire-hi); }
+  #world.wiring .port.in b { background: var(--accent); }
+  .tools { position: absolute; top: -36px; left: 50%; transform: translateX(-50%); display: none; gap: 2px; padding: 3px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line-2); box-shadow: var(--shadow); z-index: 4; }
+  .tools::after { content: ""; position: absolute; left: 0; right: 0; bottom: -10px; height: 10px; }
+  .node:hover .tools, .node.sel .tools { display: flex; }
+  .tools button { width: 26px; height: 24px; border: 0; background: none; border-radius: 4px; cursor: pointer; color: var(--ink-2); display: grid; place-items: center; }
+  .tools button svg { width: 14px; height: 14px; }
+  .tools button:hover { background: var(--surface-3); color: var(--ink); } .tools button[data-a=del]:hover { color: var(--err); }
+
+  .controls { position: absolute; left: 14px; bottom: 14px; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line-2); box-shadow: var(--shadow); }
+  .controls button { width: 30px; height: 28px; border: 0; border-radius: 5px; background: none; cursor: pointer; color: var(--ink-2); display: grid; place-items: center; }
+  .controls button svg { width: 15px; height: 15px; } .controls button:hover { background: var(--surface-3); color: var(--ink); }
+  .controls button.on { color: var(--ink); background: var(--surface-3); }
+  .controls .sep { width: 1px; height: 18px; background: var(--line-2); margin: 0 3px; }
+  #zoom { min-width: 42px; text-align: center; color: var(--mute); font: 500 11px var(--mono); }
+  #runstate { position: absolute; right: 14px; bottom: 14px; display: none; align-items: center; gap: 8px; padding: 6px 11px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line-2); color: var(--ink-2); font-size: 12px; }
+  #runstate.on { display: flex; }
+  .spin { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--warn); border-right-color: transparent; animation: spin .7s linear infinite; }
+
+  /* node creator */
+  .creator { position: fixed; top: 48px; right: 0; bottom: 0; width: 360px; max-width: 100vw; background: var(--surface); border-left: 1px solid var(--line-2); box-shadow: -12px 0 32px rgba(0,0,0,.35);
+    transform: translateX(105%); transition: transform .16s ease; display: flex; flex-direction: column; z-index: 20; }
+  .creator.on { transform: none; }
+  .cr-top { padding: 14px 14px 12px; border-bottom: 1px solid var(--line); }
+  .cr-top h3 { margin: 0; font-size: 13.5px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+  .cr-top h3 button { border: 0; background: none; cursor: pointer; color: var(--mute); padding: 2px; } .cr-top h3 button svg { width: 16px; height: 16px; }
+  .cr-top p { margin: 2px 0 10px; color: var(--mute); font-size: 12px; }
+  .search { position: relative; } .search svg { position: absolute; left: 10px; top: 9px; width: 15px; height: 15px; color: var(--mute); }
+  .search input { width: 100%; height: 34px; border-radius: 6px; border: 1px solid var(--line-2); background: var(--bg); padding: 0 10px 0 32px; outline: none; }
+  .search input:focus { border-color: var(--accent); }
+  #cr-list { overflow: auto; padding: 4px 6px 16px; }
+  .cr-group { font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); padding: 12px 8px 6px; }
+  .cr-item { width: 100%; display: flex; gap: 11px; align-items: flex-start; padding: 9px 8px; border: 0; background: none; text-align: left; cursor: pointer; border-radius: 6px; }
+  .cr-item:hover, .cr-item.on { background: var(--surface-3); }
+  .cr-item .ic, .ndv .ic { flex: none; width: 30px; height: 30px; border-radius: 6px; display: grid; place-items: center; color: var(--c);
+    background: color-mix(in srgb, var(--c) 12%, transparent); border: 1px solid color-mix(in srgb, var(--c) 22%, transparent); }
+  .cr-item .ic svg, .ndv .ic svg { width: 16px; height: 16px; }
+  .cr-item b { display: block; font-weight: 500; font-size: 13px; } .cr-item small { color: var(--mute); font-size: 11.5px; line-height: 1.4; }
+
+  /* node details view */
+  .ndv { position: fixed; inset: 0; background: rgba(5,6,8,.6); display: none; z-index: 30; padding: 24px; backdrop-filter: blur(2px); }
+  .ndv.on { display: flex; }
+  .ndv-win { margin: auto; width: min(1320px, 100%); height: min(800px, 100%); background: var(--bg); border: 1px solid var(--line-2); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 24px 64px rgba(0,0,0,.5); }
+  .ndv-top { display: flex; align-items: center; gap: 12px; padding: 0 14px; height: 54px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  #ndv-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  #ndv-head b { display: block; font-weight: 600; } #ndv-head small { display: block; color: var(--mute); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70vw; }
+  .ndv-cols { flex: 1; display: grid; grid-template-columns: 1fr minmax(300px, 360px) 1fr; min-height: 0; }
+  .ndv-col { overflow: auto; padding: 14px; } .ndv-col h4 { margin: 0 0 10px; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+  .ndv-col.mid { background: var(--surface); border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+  .panel-h { font: 500 12px var(--mono); margin-bottom: 8px; display: flex; justify-content: space-between; gap: 8px; } .panel-h small { color: var(--mute); font-family: Inter, system-ui; }
+  .panel canvas { width: 100%; border-radius: 4px; background: #000; display: block; margin-bottom: 6px; border: 1px solid var(--line); }
+  .empty { color: var(--mute); margin: 6px 0; font-size: 12.5px; } .empty.err { color: var(--err); }
+  .field { display: grid; gap: 6px; margin-bottom: 18px; } .field > span { font-weight: 500; font-size: 12.5px; color: var(--ink-2); }
+  .field select, .field input[type=text], .field input[type=number] { height: 32px; border-radius: 6px; border: 1px solid var(--line-2); background: var(--bg); padding: 0 10px; width: 100%; outline: none; }
+  .field select:focus, .field input:focus { border-color: var(--accent); }
+  .range { display: grid; grid-template-columns: 1fr 72px; gap: 10px; align-items: center; } .range input[type=range] { accent-color: var(--accent); }
+  .range input[type=number] { font-family: var(--mono); }
+  .dropzone { border: 1px dashed var(--line-2); border-radius: 8px; padding: 22px 14px; text-align: center; cursor: pointer; display: grid; gap: 4px; }
+  .dropzone small { color: var(--mute); } .dropzone.over, .dropzone:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+  table.full { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  table.full td { padding: 5px 2px; border-bottom: 1px solid var(--line); } table.full td:first-child { color: var(--ink-2); }
+  table.full td:last-child { text-align: right; font-family: var(--mono); }
+  @media (max-width: 900px) { .ndv { padding: 0; } .ndv-win { border-radius: 0; } .ndv-cols { grid-template-columns: 1fr; overflow: auto; } }
+
+  #toast { position: fixed; left: 50%; bottom: 64px; transform: translate(-50%, 12px); opacity: 0; transition: .18s; background: var(--surface-3); border: 1px solid var(--line-2); color: var(--ink); padding: 8px 13px; border-radius: 6px; pointer-events: none; z-index: 50; }
+  #toast.on { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span data-icon="logo"></span>Fusion Playground</div>
+  <span class="crumb">Untitled pipeline</span>
+  <div class="spacer"></div>
+  <span id="pystatus" class="status"><span class="dot"></span>Loading…</span>
+  <select id="tpl" class="sel" aria-label="Templates"><option value="">Templates</option></select>
+  <button id="btn-add" class="btn primary" title="Add node (Tab)"><span data-icon="plus"></span>Add node</button>
+</header>
+<div id="viewport">
+  <div id="world"><svg id="wires"></svg></div>
+  <div class="controls">
+    <button id="z-fit" title="Fit view (Shift+1)" data-icon="fit"></button>
+    <button id="z-in" title="Zoom in (+)" data-icon="zin"></button>
+    <button id="z-out" title="Zoom out (−)" data-icon="zout"></button>
+    <span id="zoom">100%</span>
+    <span class="sep"></span>
+    <button id="z-tidy" title="Tidy up" data-icon="tidy"></button>
+    <button id="z-prev" title="Show image previews on nodes" data-icon="eye"></button>
+  </div>
+  <div id="runstate"><span class="spin"></span>Running</div>
+</div>
+
+<aside id="creator" class="creator" aria-label="Add a node">
+  <div class="cr-top"><h3>Add node <button id="cr-close" title="Close (Esc)" data-icon="close"></button></h3><p id="cr-sub"></p>
+    <div class="search"><span data-icon="search"></span><input id="cr-q" placeholder="Search nodes" autocomplete="off"></div></div>
+  <div id="cr-list"></div>
+</aside>
+
+<div id="ndv" class="ndv" role="dialog" aria-modal="true">
+  <div class="ndv-win">
+    <div class="ndv-top"><button id="ndv-close" class="btn"><span data-icon="back"></span>Back to canvas</button><div id="ndv-head"></div></div>
+    <div class="ndv-cols">
+      <section class="ndv-col"><h4>Input</h4><div id="ndv-in"></div></section>
+      <section class="ndv-col mid"><h4>Parameters</h4><div id="ndv-params"></div></section>
+      <section class="ndv-col"><h4>Output</h4><div id="ndv-out"></div></section>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+<script type="module" src="src/main.js?v=7"></script>
+</body>
+</html>
