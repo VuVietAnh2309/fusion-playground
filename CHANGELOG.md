@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.0] — 2026-12-03
+
+### Changed
+- Scoring uses fusion-metrics 1.5.0: "All" now scores 36 metrics, including the experimental `WLC`
+  (Weber local contrast around infrared targets), shown with an `exp` tag.
+
+### Added
+- The score table shows which way is better for each metric (↑ higher, ↓ lower, →0 closest to zero), read from
+  `fm.DIRECTION` in the loaded package.
+
 ## [0.1.0] — 2026-12-02
 
 First release.

@@ -2,7 +2,7 @@
 
 Build image-fusion pipelines from blocks in your browser, then score them with
 [fusion-metrics](https://github.com/VuVietAnh2309/fusion-metrics). Nothing to install and nothing is uploaded: the
-fusion runs in JavaScript and the 35 metrics run in Python compiled to WebAssembly
+fusion runs in JavaScript and the 36 metrics run in Python compiled to WebAssembly
 ([Pyodide](https://pyodide.org)), both on your machine.
 
 **Open it:** https://vuvietanh2309.github.io/fusion-playground/ ·
@@ -17,7 +17,8 @@ fusion runs in JavaScript and the 35 metrics run in Python compiled to WebAssemb
 - **Use your own images.** Drop a file on an Image node, or point it at a URL. Images are converted to grayscale with
   MATLAB's `rgb2gray` weights, the same luminance fusion-metrics scores.
 - **Score in the browser.** The Metrics node runs fusion-metrics in a Web Worker: 8 common metrics in about 0.5 s, or
-  all 35. The first load downloads Python, numpy, scipy and OpenCV (~30 MB); after that the browser caches them.
+  all 36. Each score shows which way is better (↑ higher, ↓ lower, → 0 closest to zero), straight from
+  `fm.DIRECTION`. The first load downloads Python, numpy, scipy and OpenCV (~30 MB); after that the browser caches them.
 
 ## Fusion methods
 
