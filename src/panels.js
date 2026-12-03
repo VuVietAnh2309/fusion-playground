@@ -3,6 +3,7 @@
 import { drawTo } from "./image.js";
 import { esc, fmt, W, H } from "./editor.js";
 import { UI } from "./nodes.js";
+import { scorerMeta } from "./scorer.js";
 
 const $ = id => document.getElementById(id);
 
@@ -119,6 +120,8 @@ export function ndv({ graph, canvas, onChange, toast }) {
       col.append(z);
     }
   }
+  const DIR = { higher: "↑", lower: "↓", zero: "→0" };
+  const DIR_TITLE = { higher: "higher is better", lower: "lower is better", zero: "closest to 0 is best" };
   function output() {
     const col = $("ndv-out"), out = graph.cache.get(id), st = canvas.views.get(id)?.root.dataset.status;
     col.innerHTML = "";
@@ -134,7 +137,7 @@ export function ndv({ graph, canvas, onChange, toast }) {
     if (out.scores) {
       const rows = Object.entries(out.scores);
       col.insertAdjacentHTML("beforeend", `<div class="panel"><div class="panel-h">scores<small>${rows.length} metrics</small></div>
-        <table class="full">${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${fmt(v)}</td></tr>`).join("")}</table></div>`);
+        <table class="full">${rows.map(([k, v]) => `<tr><td>${esc(k)}${scorerMeta.experimental.includes(k) ? ' <span class="tag" title="Experimental: the paper publishes no code; definition may change">exp</span>' : ""}</td><td>${fmt(v)}</td><td class="dir" title="${esc(DIR_TITLE[scorerMeta.direction[k]] ?? "")}">${DIR[scorerMeta.direction[k]] ?? ""}</td></tr>`).join("")}</table></div>`);
       const b = document.createElement("button"); b.className = "btn"; b.textContent = "Copy as CSV";
       b.onclick = () => navigator.clipboard.writeText("metric,value\n" + rows.map(([k, v]) => `${k},${v}`).join("\n")).then(() => toast("Copied to clipboard"));
       col.append(b);

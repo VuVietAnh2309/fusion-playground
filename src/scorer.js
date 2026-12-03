@@ -3,12 +3,14 @@ const listeners = new Set();
 let worker = null, seq = 0, ready = false;
 const waiting = new Map();
 export const scorerState = { text: "Loading Python + fusion-metrics…", ok: false };
+// per metric: which value is better ("higher" | "lower" | "zero" | null) and which are experimental, from fusion-metrics itself
+export const scorerMeta = { direction: {}, experimental: [] };
 
 function start() {
-  worker = new Worker(new URL("../worker.js?v=4", import.meta.url));
+  worker = new Worker(new URL("../worker.js?v=5", import.meta.url));
   worker.onmessage = ({ data }) => {
     if (data.type === "progress") set(data.text, false);
-    else if (data.type === "ready") { ready = true; set(`fusion-metrics ${data.version} ready (${(data.ms / 1000).toFixed(1)} s)`, true); }
+    else if (data.type === "ready") { ready = true; Object.assign(scorerMeta, data.meta || {}); set(`fusion-metrics ${data.version} ready (${(data.ms / 1000).toFixed(1)} s)`, true); }
     else if (data.type === "scores" || data.type === "error") {
       const w = waiting.get(data.id); waiting.delete(data.id);
       if (!w) return;

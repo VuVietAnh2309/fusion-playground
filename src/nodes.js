@@ -131,12 +131,12 @@ export const TYPES = {
 
   metrics: {
     title: "Metrics", group: "Evaluate", color: "#c4a5fb", icon: ICONS.metrics, debounce: 400,
-    desc: "Scores the fused image against both sources with fusion-metrics (35 metrics ported from the reference MATLAB code), in your browser.",
+    desc: "Scores the fused image against both sources with fusion-metrics (36 metrics, verified against reference MATLAB code), in your browser.",
     inputs: [{ name: "A", type: "image" }, { name: "B", type: "image" }, { name: "fused", type: "image" }],
     outputs: [{ name: "scores", type: "scores" }],
     params: [{ key: "preset", label: "Metrics", value: "ivif", kind: "select",
-               options: () => [["ivif", "8 common (ivif) · ~0.5 s"], ["all", "All 35 · ~5 s"]] }],
-    subtitle: (p, node) => node?.data?.headline ?? (p.preset === "all" ? "all 35 metrics" : "8 common metrics"),
+               options: () => [["ivif", "8 common (ivif) · ~0.5 s"], ["all", "All 36 · ~5 s"]] }],
+    subtitle: (p, node) => node?.data?.headline ?? (p.preset === "all" ? "all 36 metrics" : "8 common metrics"),
     async run({ A, B, fused }, { preset }) {
       const [a, b] = pair(A, B), f = resizeTo(fused, a.w, a.h);
       return { scores: await score(a, b, f, preset) };
